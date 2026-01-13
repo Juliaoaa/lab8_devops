@@ -1,0 +1,91 @@
+﻿networks:
+  app_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+          gateway: 172.20.0.1
+
+volumes:
+  postgres_data:
+    driver: local
+  pgadmin_data:
+    driver: local
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres_db
+    environment:
+      POSTGRES_DB: Ivleva
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: IvlevaJulia2005
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      app_network:
+        aliases:
+          - dbhost
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "8080:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - postgres
+    networks:
+      app_network:
+    restart: unless-stopped
+
+  microservice1:
+    build:
+      context: ./microservice1
+      dockerfile: Dockerfile
+    container_name: microservice1
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Host=dbhost;Database=Ivleva;Username=postgres;Password=IvlevaJulia2005
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      app_network:
+    restart: unless-stopped
+
+  microservice2:
+    build:
+      context: ./microservice2
+      dockerfile: Dockerfile
+    container_name: microservice2
+    environment:
+      - DB_HOST=dbhost
+      - DB_NAME=Ivleva
+      - DB_USER=postgres
+      - DB_PASSWORD=IvlevaJulia2005
+      - DB_PORT=5432
+    ports:
+      - "5001:5001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      app_network:
+    restart: unless-stopped
